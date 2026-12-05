@@ -29,6 +29,12 @@ fast = [lambda t, k=k: H(0.30 + 0.05 * k, 0.40) for k in range(1, 9)]
 m, e, path = run([lambda t: H(0.30, 0.40)] * 20 + fast + [lambda t: H(0.70, 0.40)] * 10)
 l, tp, r, bt = hm.cursor_box(); target = (0.70 - l) / (r - l) * 3839
 check("fast sweep across still reaches its target", abs(path[-1][0] - target) < 60, (round(path[-1][0]), round(target)))
+# A fast sweep must move substantially, stay within the per-frame travel limit,
+# and settle at the same target computed by the pointer filter.
+_, e, path = run([lambda t: H(0.30, 0.40)] * 20 + fast + [lambda t: H(0.70, 0.40)] * 24)
+steps = [math.dist(a, b) for a, b in zip(path[19:], path[20:])]
+check("large steps are spread across frames", 100 < max(steps) <= 271, max(steps))
+check("smoothing converges to the original aim point", math.dist(path[-1], e.cursor.cur) < 1, path[-1])
 # reaching the screen edges still works
 m, e, path = run([lambda t: H(0.5, 0.40)] * 20 + [lambda t, k=k: H(0.5 + 0.03 * k, 0.40) for k in range(1, 12)] + [lambda t: H(0.85, 0.40)] * 20)
 check("pushing past the box edge reaches the screen edge", path[-1][0] > 3830, path[-1])

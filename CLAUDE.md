@@ -11,7 +11,7 @@ clicks, scrolls, and controls the volume with hand gestures. It runs in the back
 starts from a desktop shortcut, and can start with Windows.
 
 The user is the only user. They test by using it live and report problems with screenshots of the camera
-window. Their English is not their first language, so read requests generously and reply in plain words. They
+window. They
 care that it works reliably; when unsure, measure before claiming something helps.
 
 ## Files in this folder

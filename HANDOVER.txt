@@ -34,9 +34,9 @@ See CLAUDE.md for times and regression evidence; don't treat synthetic passes as
 ======================================================================
 - Hand Mouse: a single-file Python app (hand_mouse.py, ~4,000 lines) that turns the laptop webcam into a mouse and
   keyboard on Windows 11 (MediaPipe hand landmarks -> cursor, clicks, scroll, volume, left-hand shortcuts).
-- App folder (the live, running copy):  C:\Users\glava\Claude\HandMouse
+- App folder: your local HandMouse checkout.
   This folder IS the git repo. The desktop shortcut runs hand_mouse.py from here.
-- GitHub: https://github.com/dikolev1/HandMouse  (public; gh CLI is logged in as dikolev1)
+- GitHub: https://github.com/dikolev1/HandMouse  (public)
 - Branches:
     develop = current work. The app folder is checked out on develop. Everything below is on develop.
     main    = approved f88d1e3 (half-second return hold), promoted 2026-11-06. New features stay on develop.
@@ -50,19 +50,14 @@ See CLAUDE.md for times and regression evidence; don't treat synthetic passes as
     README.md   - the user-facing guide.
     HELP_HTML   - inside hand_mouse.py; becomes gestures.html (the tray's "Gestures help").
     module docstring at the top of hand_mouse.py - short gesture list.
-- C:\Users\glava\Github\Gesture_mouse is an empty folder (where the previous sessions were opened). Not used.
 
 ======================================================================
 2. THE USER
 ======================================================================
 - The only user. Tests by using the app live and reports problems in short messages, often with a screenshot of
-  the "Camera & log window" (it shows live numbers per hand and the event log). English is not their first
-  language: read requests generously, answer in plain, simple words, say what changed, how to use it, and what
-  still may not work.
+  the "Camera & log window" (it shows live numbers per hand and the event log).
 - Usual flow they expect: fix -> deploy to the running app -> commit -> push to develop -> they test -> they say
   "push to main" when happy.
-- They have the debug mode ON right now (hand_mouse_state.json: "debug_pictures": true). Remind them to turn it off
-  in the tray menu when debugging is done.
 
 ======================================================================
 3. GOLDEN RULE: THE APP RESTARTS ITSELF WHEN hand_mouse.py IS SAVED
@@ -81,7 +76,7 @@ for every change so far:
   5. Watch hand_mouse.log for: "hand_mouse.py changed, restarting" -> "started (...)" -> "camera ready in N s",
      and no ERROR / fatal. (Traceback lines have no timestamp; don't mistake old ones for new.)
   6. git add -A; commit (message: what was wrong, from which evidence, what changed, tests); git push origin develop.
-<python> = C:\Users\glava\AppData\Local\Programs\Python\Python312\python.exe  (also in python_path.txt)
+The local Python executable is recorded in python_path.txt.
 
 ======================================================================
 4. CURRENT GESTURES (short; details and settings in CLAUDE.md / README.md)

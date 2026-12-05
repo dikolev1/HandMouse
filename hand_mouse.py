@@ -71,7 +71,7 @@ from functools import cached_property
 
 # =============================== SETTINGS ===============================
 
-APP_VERSION = "1.3.5"       # bump before publishing a new version to main (major.minor.patch)
+APP_VERSION = "1.4.0"       # bump before publishing a new version to main (major.minor.patch)
 UPDATE_SOURCE = "https://raw.githubusercontent.com/dikolev1/HandMouse/main/hand_mouse.py"
 UPDATE_PAGE = "https://github.com/dikolev1/HandMouse"
 UPDATE_INTERVAL = 6 * 60 * 60
@@ -142,6 +142,8 @@ PRECISION_SPEED = 200
 FULL_SPEED = 1000
 REALIGN_RATE = 6.0
 CURSOR_DEADZONE_PX = 1      # don't send cursor moves smaller than this
+CURSOR_TRAVEL_SPEED = 6500  # px/s ceiling for large moves; smaller movements pass through
+CURSOR_TRAVEL_MAX_DT = 1 / 24  # avoid a single big step after a slow camera frame
 TIP_SPIKE = 0.035           # a one-frame fingertip jump bigger than this (fraction of the picture) is treated
                             # as a tracking glitch and ignored unless the next frame confirms it
 DRAG_START_PX = 120         # while a button is held the cursor stays put until the finger clearly moves this
@@ -2599,15 +2601,24 @@ class Engine:
                   or (side_main is not None and side_main.touching == "x1"))     # "OK" pinch bends the index
         sx, sy = self.cursor(self.sx0 + nx * (self.sw - 1), self.sy0 + ny * (self.sh - 1), now,
                              hold=frozen, edge=(rx <= 0.0 or rx >= 1.0, ry <= 0.0 or ry >= 1.0))
-        if not frozen:
-            if (self.last_cursor is None or
-                    math.dist(self.last_cursor, (sx, sy)) >= CURSOR_DEADZONE_PX):
-                if DIAGNOSTICS and self.last_cursor is not None and math.dist(self.last_cursor, (sx, sy)) > 300:
-                    log.info("big cursor move %.0f px (reason: %s, hands %d, speed %.0f px/s)",
-                             math.dist(self.last_cursor, (sx, sy)), self.cursor.reason, len(hands),
-                             self.cursor.speed)
-                self.mouse.move(sx, sy)
-                self.last_cursor = (sx, sy)
+        target = (sx, sy)
+        if frozen:
+            # A click acts at the visible pointer. Drop any unfinished travel so the
+            # pointer cannot drift toward an old target when the click is released.
+            if self.last_cursor is not None and math.dist(self.last_cursor, target) >= CURSOR_DEADZONE_PX:
+                self.cursor.cur[:] = self.last_cursor
+        else:
+            position = target
+            if self.last_cursor is not None:
+                distance = math.dist(self.last_cursor, target)
+                max_step = CURSOR_TRAVEL_SPEED * min(max(dt, 0.001), CURSOR_TRAVEL_MAX_DT)
+                if distance > max_step:
+                    x, y = self.last_cursor
+                    fraction = max_step / distance
+                    position = (x + (sx - x) * fraction, y + (sy - y) * fraction)
+            if self.last_cursor is None or math.dist(self.last_cursor, position) >= CURSOR_DEADZONE_PX:
+                self.mouse.move(*position)
+                self.last_cursor = position
             if not self.gesture:
                 self.gesture = "drag" if self.dragging else "move"
         self._status(hands, main, rate, frozen)
@@ -4809,7 +4820,9 @@ def run(preview: bool) -> bool:
                 restart = True
                 break
             mono = time.monotonic()
-            cursor_feedback.set_hand(engine.main_side if feedback_prefs["mirror"] else "right")
+            if pause_evt.is_set():
+                cursor_feedback.follow_pointer(engine.main_side if feedback_prefs["mirror"] else "right",
+                                               None, False, mono)
             if THEME.mode != theme_shown:
                 theme_shown = THEME.mode
                 tray.refresh()
@@ -4855,6 +4868,7 @@ def run(preview: bool) -> bool:
             if pause_evt.is_set():
                 debug_view_hold.update([], mono, False)
                 cursor_feedback.show()
+                cursor_feedback.show_volume(None)
                 continuous_feedback.clear()
                 switch_feedback = GestureSwitchFeedback()
                 if cap is not None:
@@ -4919,13 +4933,19 @@ def run(preview: bool) -> bool:
             tick = now - fps_t >= 1.0
             engine.want_status = view_evt.is_set() or (tick and DIAGNOSTICS) or RECORDER.on
             engine.update(hands, now)
+            cursor_feedback.follow_pointer(engine.main_side if feedback_prefs["mirror"] else "right",
+                                           engine.last_cursor, feedback_prefs["inertia"] and not engine.gestures_off,
+                                           now)
             debug_fired = debug_view_hold.update(hands, now, RECORDER.on, engine.main_side,
                                                 blocked=debug_view_conflict(hands, engine))
             active_modes = set()
             if not engine.gestures_off:
                 if engine.scroll_marks or engine.hscroll_marks:
                     active_modes.add("scroll")
-                if engine.volume_target is not None:
+                # Volume output can keep its last value during tracking gaps. The
+                # visual gauge should only follow a pose recognized on this frame.
+                if any(tracker.state == "active" and tracker.last_seen == now
+                       for tracker in engine.thumbs.values()):
                     active_modes.add("volume")
                 if engine.dragging:
                     active_modes.add("drag")
@@ -4933,6 +4953,8 @@ def run(preview: bool) -> bool:
                     or engine.gesture.startswith(("MAIN HAND:", "SWIPE "))):
                 cursor_feedback.squeeze()
             continuous_feedback = active_modes
+            cursor_feedback.show_volume(
+                engine.volume_level if "volume" in active_modes and feedback_prefs["volume_meter"] else None)
 
             close_progress = engine.close_window_hold.progress(now)
             if engine.gestures_off or not engine.keys.actions.get("close window"):
